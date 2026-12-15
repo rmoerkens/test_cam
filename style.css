@@ -1,0 +1,34 @@
+:root {
+  color-scheme: dark;
+  font: 100%/1.5 system-ui, sans-serif;
+  background: #101a15;
+  color: #eef7ef;
+  --muted: #a9bcaf;
+  --accent: #c9ef9a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 57rem; margin: auto; padding: 1.5rem max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+header { margin-bottom: 1rem; }
+h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.5rem); letter-spacing: -.045em; }
+p { margin: .25rem 0 0; }
+header p, .note { color: var(--muted); }
+.view { position: relative; overflow: hidden; border: 1px solid #3a5142; border-radius: 1rem; background: #0a110e; display: grid; place-items: center; }
+#video { position: absolute; width: 1px; height: 1px; opacity: .01; pointer-events: none; }
+#preview { display: block; position: relative; max-width: 100%; max-height: 65vh; width: auto; height: auto; }
+#placeholder { width: 100%; min-height: 15rem; display: grid; place-content: center; justify-items: center; gap: .75rem; color: var(--muted); }
+.telemetry, .recording { position: absolute; top: .65rem; padding: .3rem .6rem; border-radius: .4rem; background: #0a110ee8; font-size: .875rem; }
+.telemetry { display: flex; gap: .7rem; left: .65rem; }
+.recording { right: .65rem; color: #ff9a94; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .85rem; border: 1px solid transparent; border-radius: .55rem; background: var(--accent); color: #152313; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.secondary { background: #203328; border-color: #3a5142; color: #eef7ef; }
+button:disabled, .button:has(input:disabled) { opacity: .45; cursor: default; }
+.button { position: relative; }
+.button input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: inherit; }
+:focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+#status { min-height: 1.5em; margin: .75rem 0 1rem; color: var(--accent); overflow-wrap: anywhere; }
+.settings { display: grid; grid-template-columns: 1fr auto; gap: .4rem; max-width: 25rem; margin-top: 1rem; }
+.settings input { grid-column: 1 / -1; width: 100%; min-height: 2rem; margin: 0; accent-color: var(--accent); }
+.note { margin-top: 1rem; font-size: .875rem; }
