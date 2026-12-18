@@ -5,26 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101a15">
   <title>Nezara Camera</title>
-  <link rel="stylesheet" href="./style.css">
-  <script src="./camera.js" defer></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./camera.js?v=3" defer></script>
 </head>
 <body>
   <main>
     <header>
       <h1>Nezara Camera</h1>
-      <p>Scan plants with your rear camera.</p>
+      <p>Detect Nezara live or compare models on a recorded clip.</p>
     </header>
+    <div class="model-picker">
+      <label for="detector-choice">Detection model</label>
+      <select id="detector-choice">
+        <option value="latest">Latest · YOLO26n-P2 with tracking</option>
+        <option value="original">Original · YOLOv8n-P2</option>
+        <option value="greenhouse">Earlier greenhouse · YOLO26n-P2</option>
+      </select>
+    </div>
     <div class="controls">
       <button id="camera">Start camera</button>
-      <a id="model-download" class="button secondary" href="./yolov8n.tflite" download="yolov8n.tflite">Download YOLO model</a>
-      <label id="file-label" class="button secondary">Choose model<input id="model" type="file" accept=".tflite"></label>
+      <label class="button secondary">Open video<input id="clip" type="file" accept="video/*,.mov,.mp4" aria-label="Open greenhouse video"></label>
       <button id="record" class="secondary" disabled>Record clip</button>
       <a id="download" class="button secondary" hidden>Save clip</a>
     </div>
-    <p id="status" role="status">Start the camera to use the included Nezara model.</p>
+    <p id="status" role="status">Start the camera or open a saved video.</p>
     <section class="view" aria-label="Camera preview">
-      <video id="video" muted playsinline aria-hidden="true"></video>
-      <canvas id="preview" hidden aria-label="Camera feed with Nezara detection boxes"></canvas>
+      <video id="video" muted playsinline preload="auto" aria-hidden="true"></video>
+      <canvas id="preview" hidden aria-label="Video with Nezara detection boxes"></canvas>
       <div id="placeholder">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg>
         <span>Camera preview</span>
@@ -32,12 +39,22 @@
       <div id="telemetry" class="telemetry" hidden><span id="count"></span><span id="speed"></span></div>
       <span id="recording" class="recording" hidden>● Recording</span>
     </section>
-    <div class="settings">
+    <div id="playback" class="playback" hidden>
+      <div class="controls">
+        <button id="play" class="secondary">Play</button>
+        <button id="restart" class="secondary">Restart</button>
+        <output id="clip-time" for="seek"></output>
+      </div>
+      <input id="seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="Video position">
+    </div>
+    <p id="tracking-settings" class="note">Tracking confirms 2 of 3 predictions. New tracks start at 20% and continue at 15%.</p>
+    <div id="confidence-settings" class="settings" hidden>
       <label for="confidence">Minimum confidence</label>
       <output id="confidence-value" for="confidence">30%</output>
       <input id="confidence" type="range" min="5" max="90" value="30" step="5">
     </div>
     <p class="note">The model and camera frames are processed on this device.</p>
+    <p class="note"><a href="./nezara-yolo26n-p2-greenhouse-all-confirmed.onnx" download>Download latest model</a> · <a href="./yolov8n.tflite" download>Original</a> · <a href="./nezara-yolo26n-p2-greenhouse.onnx" download>Earlier greenhouse</a></p>
   </main>
 </body>
 </html>

@@ -1,9 +1,17 @@
 const elements = Object.fromEntries(
   ['video', 'preview', 'placeholder', 'telemetry', 'count', 'speed', 'recording',
-    'model', 'camera', 'record', 'download', 'status', 'confidence', 'confidence-value']
+    'detector-choice', 'camera', 'clip', 'playback', 'play', 'restart', 'clip-time',
+    'seek', 'record', 'download', 'status', 'confidence', 'confidence-value',
+    'tracking-settings', 'confidence-settings']
     .map(id => [id, document.getElementById(id)]),
 );
-const { video, preview, model, camera, record, download, status, confidence } = elements;
+const { video, preview, camera, clip, play, restart, seek, record, download, status, confidence } = elements;
+const choice = elements['detector-choice'];
+const modelFiles = {
+  latest: './nezara-yolo26n-p2-greenhouse-all-confirmed.onnx',
+  original: './yolov8n.tflite',
+  greenhouse: './nezara-yolo26n-p2-greenhouse.onnx',
+};
 const canvas = preview.getContext('2d', { alpha: false });
 const SIZE = 1024;
 const input = document.createElement('canvas');
@@ -24,6 +32,8 @@ let boxes = [];
 let boxDimensions = '';
 let recorder;
 let clipUrl;
+let videoUrl;
+let modelRequest;
 const canRecord = typeof MediaRecorder !== 'undefined' && typeof preview.captureStream === 'function';
 
 if (!canRecord) record.hidden = true;
@@ -33,9 +43,16 @@ function message(text) {
 }
 
 function updateButtons() {
-  model.disabled = Boolean(stream) || starting || Boolean(loadingTimeout);
+  const tracking = choice.value === 'latest';
+  elements['tracking-settings'].hidden = !tracking;
+  elements['confidence-settings'].hidden = tracking;
+  choice.disabled = Boolean(recorder);
   camera.disabled = starting;
+  clip.disabled = starting || Boolean(recorder);
   camera.textContent = stream ? 'Stop camera' : 'Start camera';
+  play.disabled = !videoUrl || !ready;
+  restart.disabled = seek.disabled = !videoUrl || !Number.isFinite(video.duration);
+  play.textContent = video.paused || video.ended ? 'Play' : 'Pause';
   record.disabled = !ready || !stream || preview.hidden || recorder?.state === 'inactive';
   record.textContent = recorder ? 'Stop recording' : 'Record clip';
 }
@@ -52,63 +69,77 @@ function failDetector(error) {
   loadingTimeout = undefined;
   worker?.terminate();
   worker = undefined;
+  modelRequest?.abort();
   ready = false;
   busy = false;
-  stopCamera();
+  if (videoUrl) video.pause();
+  resetBoxes();
+  updateButtons();
   message(error);
 }
 
-model.addEventListener('change', () => {
-  const file = model.files[0];
-  if (!file) return;
-  model.value = '';
-  loadModel(() => file.arrayBuffer());
+choice.addEventListener('change', () => {
+  if (videoUrl) video.pause();
+  loadModel();
 });
 
-async function defaultModel() {
-  const response = await fetch('./yolov8n.tflite', { signal: AbortSignal.timeout(60000) });
-  if (!response.ok) throw new Error('The model could not be downloaded. Refresh and try again.');
-  return response.arrayBuffer();
-}
-
-async function loadModel(readBytes) {
+async function loadModel() {
+  const selected = choice.value;
+  const label = choice.selectedOptions[0].textContent;
+  clearTimeout(loadingTimeout);
+  modelRequest?.abort();
+  const request = new AbortController();
+  modelRequest = request;
   ready = false;
   busy = false;
+  scan++;
+  resetBoxes();
+  lastVideoTime = -1;
   worker?.terminate();
-  message('Loading detector…');
+  let detector;
+  message(`Loading ${label}…`);
   try {
-    const detector = new Worker('./detector.js');
+    detector = new Worker('./detector.js?v=3');
     worker = detector;
     loadingTimeout = setTimeout(() => failDetector('The detector timed out. Check your connection and choose the model again.'), 90000);
     updateButtons();
-    detector.onerror = () => failDetector('The detector could not start. Check your connection and choose the model again.');
+    detector.onerror = () => {
+      if (worker === detector) failDetector('The detector could not start. Check your connection and choose the model again.');
+    };
     detector.onmessage = ({ data }) => {
+      if (worker !== detector) return;
       if (data.type === 'ready') {
         clearTimeout(loadingTimeout);
         loadingTimeout = undefined;
         ready = true;
         updateButtons();
-        message(stream ? 'Camera live. Move slowly and get close to the leaves.' : 'Detector ready. Start the camera.');
+        message(videoUrl ? (selected === 'latest' ? 'Play the video to confirm tracks across frames.'
+          : `${label} ready. Play or seek to compare frames.`)
+          : stream ? `${label} live. Move slowly past the plants.` : `${label} ready.`);
       } else if (data.type === 'error') {
         failDetector(data.message);
       } else {
         busy = false;
-        if (data.scan !== scan || !stream) return;
+        if (data.scan !== scan || (!stream && !videoUrl)) return;
         boxes = data.boxes;
         elements.count.textContent = `${boxes.length} ${boxes.length === 1 ? 'detection' : 'detections'}`;
         elements.speed.textContent = `${Math.round(data.ms)} ms`;
       }
     };
-    const bytes = await readBytes();
-    if (worker === detector) detector.postMessage({ type: 'load', model: bytes }, [bytes]);
+    const response = await fetch(modelFiles[selected], { signal: request.signal });
+    if (!response.ok) throw new Error('The model file could not be downloaded. Check the connection and reload.');
+    const bytes = await response.arrayBuffer();
+    if (worker === detector) detector.postMessage({ type: 'load', model: bytes, selected }, [bytes]);
   } catch (error) {
-    failDetector(error.message || 'The model file could not be opened.');
+    if (modelRequest === request && !request.signal.aborted) {
+      failDetector(error.message || 'The model file could not be opened.');
+    }
   }
 }
 
 camera.addEventListener('click', async () => {
   if (stream) {
-    stopCamera();
+    stopSource();
     message('Camera stopped.');
     return;
   }
@@ -116,6 +147,7 @@ camera.addEventListener('click', async () => {
     message('Open this page over HTTPS in Safari to use the camera.');
     return;
   }
+  stopSource();
   starting = true;
   updateButtons();
   message('Waiting for camera permission…');
@@ -127,7 +159,7 @@ camera.addEventListener('click', async () => {
     const track = stream.getVideoTracks()[0];
     track.addEventListener('ended', () => {
       if (stream?.getVideoTracks().includes(track)) {
-        stopCamera();
+        stopSource();
         message('The camera was disconnected.');
       }
     });
@@ -140,12 +172,12 @@ camera.addEventListener('click', async () => {
     if (ready) {
       message('Camera live. Move slowly and get close to the leaves.');
     } else if (!loadingTimeout) {
-      loadModel(defaultModel);
+      loadModel();
     } else {
       message('Loading detector…');
     }
   } catch (error) {
-    stopCamera();
+    stopSource();
     message(error.name === 'NotAllowedError'
       ? 'Camera access was denied. Allow camera access in Safari and try again.'
       : 'The rear camera could not be opened.');
@@ -155,18 +187,81 @@ camera.addEventListener('click', async () => {
   }
 });
 
-function stopCamera() {
+function stopSource() {
   if (recorder?.state === 'recording') recorder.stop();
   scan++;
   cancelAnimationFrame(frameRequest);
   stream?.getTracks().forEach(track => track.stop());
   stream = undefined;
+  video.pause();
   video.srcObject = null;
+  if (videoUrl) {
+    const url = videoUrl;
+    videoUrl = undefined;
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+  elements.playback.hidden = true;
   preview.hidden = true;
   elements.telemetry.hidden = true;
   elements.placeholder.hidden = false;
   updateButtons();
 }
+
+clip.addEventListener('change', () => {
+  const file = clip.files[0];
+  if (!file) return;
+  clip.value = '';
+  stopSource();
+  resetBoxes();
+  nextDetection = 0;
+  lastVideoTime = -1;
+  videoUrl = URL.createObjectURL(file);
+  video.src = videoUrl;
+  elements.playback.hidden = false;
+  frameRequest = requestAnimationFrame(render);
+  updatePlayback();
+  if (!ready && !loadingTimeout) loadModel();
+  else if (ready) message('Video opened. Play or seek to compare frames.');
+});
+
+function updatePlayback() {
+  if (!videoUrl) return;
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  seek.max = duration;
+  seek.value = video.currentTime;
+  elements['clip-time'].value = `${video.currentTime.toFixed(1)} s / ${duration.toFixed(1)} s`;
+  updateButtons();
+}
+
+for (const event of ['loadeddata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended']) {
+  video.addEventListener(event, updatePlayback);
+}
+video.addEventListener('error', () => {
+  if (!videoUrl) return;
+  stopSource();
+  message('This video could not be opened. Try a video recorded with the iPhone Camera app.');
+});
+video.addEventListener('seeking', () => {
+  if (!videoUrl) return;
+  scan++;
+  resetBoxes();
+  lastVideoTime = -1;
+});
+seek.addEventListener('input', () => {
+  video.pause();
+  video.currentTime = Number(seek.value);
+});
+restart.addEventListener('click', () => {
+  video.pause();
+  video.currentTime = 0;
+});
+play.addEventListener('click', () => {
+  if (video.paused || video.ended) {
+    video.play().catch(() => message('Playback could not start. Try opening the video again.'));
+  } else video.pause();
+});
 
 function fit(width, height, targetWidth, targetHeight) {
   const scale = Math.min(targetWidth / width, targetHeight / height);
@@ -181,7 +276,7 @@ function fit(width, height, targetWidth, targetHeight) {
 }
 
 function render(now) {
-  if (!stream) return;
+  if (!stream && !videoUrl) return;
   frameRequest = requestAnimationFrame(render);
   const width = video.videoWidth;
   const height = video.videoHeight;
@@ -212,9 +307,9 @@ function render(now) {
     elements.telemetry.hidden = false;
     updateButtons();
   }
-  if (ready && !busy && now >= nextDetection && lastVideoTime !== video.currentTime) {
+  if (ready && !busy && !video.seeking && now >= nextDetection && lastVideoTime !== video.currentTime) {
     lastVideoTime = video.currentTime;
-    nextDetection = now + 100;
+    nextDetection = now + (choice.value === 'latest' ? 125 : 100);
     detect(width, height);
   }
 }
@@ -239,14 +334,15 @@ function drawBoxes(frame) {
     const top = frame.y + box.top * frame.height;
     const width = (box.right - box.left) * frame.width;
     const height = (box.bottom - box.top) * frame.height;
-    const text = `Nezara ${Math.round(box.score * 100)}%`;
+    const text = box.tracked ? 'Nezara tracking' : `Nezara ${Math.round(box.score * 100)}%`;
     const labelWidth = canvas.measureText(text).width + 12;
     const labelHeight = fontSize + 8;
     const labelLeft = Math.min(left, frame.x + frame.width - labelWidth);
     const labelTop = Math.max(frame.y, top - labelHeight);
-    canvas.strokeStyle = '#c9ef9a';
+    const color = box.tracked ? '#9bd482' : '#c9ef9a';
+    canvas.strokeStyle = color;
     canvas.strokeRect(left, top, width, height);
-    canvas.fillStyle = '#c9ef9a';
+    canvas.fillStyle = color;
     canvas.fillRect(labelLeft, labelTop, labelWidth, labelHeight);
     canvas.fillStyle = '#142113';
     canvas.fillText(text, labelLeft + 6, labelTop + labelHeight / 2);
@@ -256,7 +352,8 @@ function drawBoxes(frame) {
 confidence.addEventListener('input', () => {
   elements['confidence-value'].value = `${confidence.value}%`;
   scan++;
-  boxes = [];
+  resetBoxes();
+  lastVideoTime = -1;
 });
 
 record.addEventListener('click', () => {
@@ -300,5 +397,5 @@ record.addEventListener('click', () => {
   }
 });
 
-window.addEventListener('pagehide', stopCamera);
+window.addEventListener('pagehide', stopSource);
 updateButtons();

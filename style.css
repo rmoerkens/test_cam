@@ -22,7 +22,9 @@ header p, .note { color: var(--muted); }
 .telemetry { display: flex; gap: .7rem; left: .65rem; }
 .recording { right: .65rem; color: #ff9a94; }
 .controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .85rem; border: 1px solid transparent; border-radius: .55rem; background: var(--accent); color: #152313; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.model-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+button, .button, select { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .85rem; border: 1px solid transparent; border-radius: .55rem; background: var(--accent); color: #152313; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+select { background: #203328; border-color: #3a5142; color: #eef7ef; }
 .secondary { background: #203328; border-color: #3a5142; color: #eef7ef; }
 button:disabled, .button:has(input:disabled) { opacity: .45; cursor: default; }
 .button { position: relative; }
@@ -30,5 +32,8 @@ button:disabled, .button:has(input:disabled) { opacity: .45; cursor: default; }
 :focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 #status { min-height: 1.5em; margin: .75rem 0 1rem; color: var(--accent); overflow-wrap: anywhere; }
 .settings { display: grid; grid-template-columns: 1fr auto; gap: .4rem; max-width: 25rem; margin-top: 1rem; }
-.settings input { grid-column: 1 / -1; width: 100%; min-height: 2rem; margin: 0; accent-color: var(--accent); }
+.settings input, #seek { grid-column: 1 / -1; width: 100%; min-height: 2rem; margin: 0; accent-color: var(--accent); }
+.playback .controls { align-items: center; }
+#clip-time { margin-left: .35rem; font-variant-numeric: tabular-nums; }
 .note { margin-top: 1rem; font-size: .875rem; }
+.note a { color: inherit; }
